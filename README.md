@@ -6,6 +6,36 @@
 
 Self-hosted stealth VPN. Your traffic looks like normal HTTPS to a major website. Your ISP has no idea you're tunneling anything. Works on Mac, Linux, Windows, iPhone, and Android. One command deploys the server, another spits out configs for every device you own.
 
+## About this fork
+
+This is a maintained fork of [JakeSwiz/SwizGuard](https://github.com/JakeSwiz/SwizGuard). Upstream has open bug reports and pull requests that haven't been merged, and current Xray and sing-box releases break a fresh install. This fork fixes those problems and adds a few things. Full details are in the [CHANGELOG](CHANGELOG.md).
+
+### Fixes
+
+- **Connected, but no traffic gets through (Xray v26.10 and later).** Newer Xray blocks forwarding to `127.0.0.1` by default. SwizGuard relies on exactly that step (Xray hands traffic to the local WireGuard on `127.0.0.1:51821`), so every WireGuard handshake was silently dropped. Setup now allows only that one destination (UDP to the WireGuard port on localhost). Other local addresses stay blocked.
+- **`swizguard add` quits silently on the first client.** With no clients yet, the step that picks the new client's IP found nothing and the script exited without an error. This fixes upstream PR #2.
+- **sing-box 1.13+ rejects the mobile config** (`legacy inbound fields ... removed in sing-box 1.13.0`). The generated `singbox-client.json` now uses the current config format, and passes `sing-box check` on versions 1.12 through 1.14. This fixes upstream issue #3 and PR #4.
+- **Hidden error messages.** In `setup`, `rekey` and `regen`, a failed lookup quit the script before its error message could print. Those messages now show.
+
+### Additions
+
+- **`sudo ./swizguard fix-loopback`** applies the Xray v26.10 fix to a server that's already installed. It backs up the config, checks the new one, and restarts Xray. No client changes are needed.
+- **DNS in `xray-client.json`** now goes through the tunnel as DNS-over-HTTPS, so the VPS no longer sees your lookups in plain text. You can also send your home network's hostnames to your own DNS server: add `LAB_DOMAINS` and `LAB_DNS` to `/etc/swizguard/credentials.env`, then `regen`. Those names never fall back to public DNS. See [Home-network hostnames](docs/setup-guide.md#home-network-hostnames-split-dns).
+- **The disguise website can be chosen at install time:** `sudo CAMOUFLAGE_DEST=www.example.com ./swizguard setup`. The default is still `www.microsoft.com`.
+
+### Upgrading a server installed from upstream
+
+No reinstall needed:
+
+```bash
+git remote set-url origin https://github.com/cyberspider217/SwizGuard.git   # if you cloned upstream
+git pull
+sudo ./swizguard fix-loopback        # only needed on Xray v26.10+
+sudo ./swizguard regen <name>        # for each client, then re-import its config
+```
+
+**Don't re-run `setup` on a working server.** It generates new keys, and every existing client config stops working.
+
 ## Why I built this
 
 I travel a lot. Hotel Wi-Fi, sketchy airport networks, countries where half the internet is blocked or actively monitored. I got tired of running into the same three problems over and over.
@@ -109,7 +139,7 @@ None of this is me trusting someone else's marketing copy. It's stuff I can poin
 - Port 443/tcp open to the internet
 
 ### Desktop (macOS / Linux / Windows)
-- `xray-core` v1.8 or newer, v26.x recommended
+- `xray-core` v1.8 or newer, v26.x recommended (servers on v26.10+ need this fork's loopback fix, which new installs include)
 - macOS: `brew install xray`
 - Linux: grab a binary from `github.com/XTLS/Xray-core/releases`
 - Windows: same releases page, add `xray.exe` to PATH
@@ -120,7 +150,7 @@ None of this is me trusting someone else's marketing copy. It's stuff I can poin
 - If the App Store version is stale, the TestFlight build usually has the latest sing-box core
 
 ### Android
-- **SFA (Sing-Box For Android)** from Play Store, or
+- **SFA (Sing-Box For Android)** from Play Store (sing-box 1.12.3 or newer), or
 - **v2rayNG** if you prefer Xray natively
 
 ## Quick start
@@ -201,6 +231,7 @@ Same file-based import, different app. Either SFA (sing-box native) or v2rayNG (
 | `./swizguard remove <name>` | Revoke a client |
 | `./swizguard status` | Server health, connected peers |
 | `./swizguard upgrade-vision` | Enable Vision flow on an older deployment |
+| `./swizguard fix-loopback` | Let Xray v26.10+ forward to the local WireGuard (fixes "connected but no traffic") |
 | `./swizguard rekey` | Rotate REALITY keys (breaks all existing clients until regen) |
 | `./swizguard nuke` | Uninstall everything |
 | `./swizguard help` | Show help |
