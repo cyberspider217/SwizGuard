@@ -73,7 +73,8 @@ cat > "$CLIENT_DIR/xray-client.json" <<XCEOF
             },
             "sniffing": {
                 "enabled": true,
-                "destOverride": ["http", "tls"]
+                "destOverride": ["http", "tls"],
+                "routeOnly": true
             }
         },
         {
