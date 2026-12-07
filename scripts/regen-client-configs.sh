@@ -140,6 +140,24 @@ cat > "$CLIENT_DIR/xray-client.json" <<XCEOF
             }
         },
         {
+            "tag": "resolve-then-wg",
+            "protocol": "freedom",
+            "settings": {
+                "domainStrategy": "ForceIPv4",
+                "finalRules": [
+                    {
+                        "action": "allow",
+                        "ip": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fc00::/7"]
+                    }
+                ]
+            },
+            "streamSettings": {
+                "sockopt": {
+                    "dialerProxy": "wireguard-out"
+                }
+            }
+        },
+        {
             "tag": "dns-out",
             "protocol": "dns"
         },
@@ -165,7 +183,7 @@ cat > "$CLIENT_DIR/xray-client.json" <<XCEOF
             {
                 "type": "field",
                 "inboundTag": ["socks-in", "http-in"],
-                "outboundTag": "wireguard-out"
+                "outboundTag": "resolve-then-wg"
             }
         ]
     }

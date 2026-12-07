@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Apps that hand Xray a hostname (Firefox and browsers using the HTTP/SOCKS proxy, `curl --socks5-hostname`) couldn't reach split-DNS lab names, and bypassed the DNS rules for every other name too. Xray's WireGuard outbound resolves hostnames on its own, through 1.1.1.1 inside the tunnel. Proxy traffic now goes through a `resolve-then-wg` freedom outbound (`ForceIPv4`, using the config's DNS rules) that hands WireGuard an IP via `dialerProxy`. Private destinations are explicitly allowed, since Xray v26.10+ blocks them by default; loopback and link-local stay blocked
 - Android (v2rayNG) and other VPN-mode clients: sites on split-DNS lab domains failed with "connection closed". Sniffing replaced the IP the app had already resolved with the hostname, making Xray resolve it a second time. Sniffing is now `routeOnly`: the sniffed name is used for routing only, and the original IP is kept
 - No traffic on servers running Xray v26.10+: Xray now blocks freedom-outbound connections to loopback by default, which dropped the VLESS → `127.0.0.1:51821` hop. Setup now adds a `finalRules` entry that allows only UDP to the local WireGuard port. Existing servers can apply it with the new `sudo ./swizguard fix-loopback`
 - `swizguard add` aborting silently on the first client: under `set -o pipefail`, the IP-allocation `grep` found no peers and killed the script (upstream PR #2)
