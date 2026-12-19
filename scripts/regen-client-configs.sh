@@ -13,6 +13,8 @@
 # that only your own DNS server knows about:
 #   LAB_DOMAINS  space/comma-separated domains, e.g. "home.example lab.example"
 #   LAB_DNS      IPv4 address of the DNS server that answers for them
+#   LAB_SUBNETS  (optional) space/comma-separated IPv4 CIDRs to send through the
+#                tunnel on sing-box clients; defaults to LAB_DNS's /24
 
 set -euo pipefail
 
@@ -45,6 +47,51 @@ if [ -n "$LAB_DOMAINS" ] || [ -n "$LAB_DNS" ]; then
     done
     XRAY_DNS_SERVERS="{ \"address\": \"${LAB_DNS}\", \"domains\": [${lab_list}], \"skipFallback\": true },
             ${XRAY_DNS_SERVERS}"
+fi
+
+# ─── sing-box lab fragments (empty unless LAB_* is set) ──────────
+# sing-box's TUN routes private addresses straight to the local network, and
+# its DNS goes to 1.1.1.1, so lab names and lab IPs need explicit rules. The lab
+# DNS server is reached through wg-out: the VPS's Xray refuses private
+# destinations, so it can't go over the VLESS proxy directly.
+SB_LAB_DNS_SERVER=""
+SB_DNS_RULES=""
+SB_LAB_ROUTE_RULE=""
+SB_ROUTE_RESOLVER=""
+if [ -n "$LAB_DOMAINS" ]; then
+    LAB_SUBNETS="${LAB_SUBNETS:-${LAB_DNS%.*}.0/24}"
+    sb_domains=""
+    for d in ${LAB_DOMAINS//,/ }; do sb_domains+="${sb_domains:+, }\"${d}\""; done
+    sb_cidrs=""
+    for c in ${LAB_SUBNETS//,/ } "${LAB_DNS}/32"; do
+        [[ "$c" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$ ]] || { echo "Invalid CIDR in LAB_SUBNETS: $c" >&2; exit 1; }
+        sb_cidrs+="${sb_cidrs:+, }\"${c}\""
+    done
+    SB_LAB_DNS_SERVER=',
+            {
+                "type": "udp",
+                "tag": "dns-lab",
+                "server": "'"${LAB_DNS}"'",
+                "detour": "wg-out"
+            }'
+    SB_DNS_RULES='"rules": [
+            {
+                "domain_suffix": ['"${sb_domains}"'],
+                "action": "route",
+                "server": "dns-lab"
+            }
+        ],
+        '
+    # With DNS rules present, sing-box 1.13+ requires an explicit resolver for
+    # dialing hostnames; use the public DoH server (reached via the proxy).
+    SB_ROUTE_RESOLVER='"default_domain_resolver": "dns-remote",
+        '
+    SB_LAB_ROUTE_RULE='{
+                "ip_cidr": ['"${sb_cidrs}"'],
+                "action": "route",
+                "outbound": "wg-out"
+            },
+            '
 fi
 
 # ─── Xray client config ──────────────────────────────────────────
@@ -204,9 +251,9 @@ cat > "$CLIENT_DIR/singbox-client.json" <<SBEOF
                 "tag": "dns-remote",
                 "server": "1.1.1.1",
                 "detour": "proxy"
-            }
+            }${SB_LAB_DNS_SERVER}
         ],
-        "final": "dns-remote",
+        ${SB_DNS_RULES}"final": "dns-remote",
         "strategy": "prefer_ipv4"
     },
     "inbounds": [
@@ -282,7 +329,7 @@ cat > "$CLIENT_DIR/singbox-client.json" <<SBEOF
                 "protocol": "dns",
                 "action": "hijack-dns"
             },
-            {
+            ${SB_LAB_ROUTE_RULE}{
                 "ip_is_private": true,
                 "action": "route",
                 "outbound": "direct"
@@ -293,7 +340,7 @@ cat > "$CLIENT_DIR/singbox-client.json" <<SBEOF
                 "outbound": "wg-out"
             }
         ],
-        "final": "wg-out",
+        ${SB_ROUTE_RESOLVER}"final": "wg-out",
         "auto_detect_interface": true
     }
 }
