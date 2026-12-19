@@ -413,7 +413,10 @@ LAB_DOMAINS="home.example"        # space- or comma-separated; subdomains includ
 LAB_DNS=192.168.0.53              # DNS server that answers for them (reachable through the tunnel)
 ```
 
-Then run `sudo ./swizguard regen <client>` for each client and re-import the config. The generated `xray-client.json` sends lookups for those domains through the tunnel to `LAB_DNS`, and never falls back to public DNS for them. Every other name uses DNS-over-HTTPS to 1.1.1.1, also through the tunnel. On Android, turn off v2rayNG's bypass-LAN option, or Android will send your home subnet outside the VPN.
+Then run `sudo ./swizguard regen <client>` for each client and re-import the config.
+
+- **`xray-client.json`** sends lookups for those domains through the tunnel to `LAB_DNS` and never falls back to public DNS for them. Every other name uses DNS-over-HTTPS to 1.1.1.1, also through the tunnel. On Android (v2rayNG), turn off the bypass-LAN option, or Android sends your home subnet outside the VPN.
+- **`singbox-client.json`** (SFI on iOS, SFA on Android) gets the same split DNS, plus a route that sends your home network through the tunnel instead of the local network. By default that's `LAB_DNS`'s /24 (e.g. `192.168.0.0/24`). To use different or extra networks, add `LAB_SUBNETS="192.168.0.0/24 10.89.150.0/24"` to `credentials.env`.
 
 ## Changing the camouflage target
 
